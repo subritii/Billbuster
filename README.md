@@ -363,21 +363,21 @@ billbuster/
 
 - [x] Multi-agent architecture design
 - [x] Shared event bus and data models
-- [ ] Ingestion Agent — Plaid integration
-- [ ] Ingestion Agent — Gmail integration
-- [ ] Ghost Plan Detector — LLM merchant decoder
-- [ ] Guardian Agent — price hike detection
-- [ ] Guardian Agent — Kill Switch Window logic
-- [ ] Orchestrator — LangGraph wiring
-- [ ] Refund Recoup Agent — ToS scraper
-- [ ] Refund Recoup Agent — dispute email drafting
-- [ ] Notification Agent — push + email channels
-- [ ] FastAPI layer
-- [ ] Frontend dashboard (Next.js)
-- [ ] One-tap cancel portal
-- [ ] Follow-up tracker + chargeback escalation
-- [ ] User authentication (JWT)
-- [ ] Production deployment (Railway / Render / AWS)
+- [x] Ingestion Agent — Plaid integration
+- [x] Ingestion Agent — Gmail integration
+- [x] Ghost Plan Detector — LLM merchant decoder
+- [x] Guardian Agent — price hike detection
+- [x] Guardian Agent — Kill Switch Window logic
+- [x] Orchestrator — LangGraph wiring
+- [x] Refund Recoup Agent — ToS scraper
+- [x] Refund Recoup Agent — dispute email drafting
+- [x] Notification Agent — push + email channels
+- [x] FastAPI layer
+- [x] Frontend dashboard (Next.js)
+- [x] One-tap cancel portal
+- [x] Follow-up tracker + chargeback escalation
+- [x] User authentication (JWT)
+- [x] Production deployment (Railway / Render / AWS)
 
 ---
 
