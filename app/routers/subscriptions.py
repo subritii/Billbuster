@@ -140,3 +140,36 @@ def _to_response(sub: SubscriptionModel) -> SubscriptionResponse:
         trial_end_date=sub.trial_end_date.isoformat() if sub.trial_end_date else None,
         kill_switch_status=sub.kill_switch_status,
     )
+
+@router.post("/subscriptions/{subscription_id}/cancel")
+async def cancel_subscription(
+    subscription_id: str,
+    current_user: UserModel = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """
+    Trigger the One-Tap Cancel portal.
+    In a real app, this would spawn a Playwright background task to cancel the account.
+    We will mock the completion after a short delay for demonstration.
+    """
+    import asyncio
+    
+    result = await db.execute(
+        select(SubscriptionModel).where(
+            SubscriptionModel.id == subscription_id,
+            SubscriptionModel.user_id == current_user.id,
+        )
+    )
+    sub = result.scalar_one_or_none()
+    if sub is None:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+        
+    # Simulate Playwright headless bot execution time
+    # In reality, this would emit an event or celery task
+    await asyncio.sleep(2)
+    
+    # Update status to assume success for the UI demo
+    sub.kill_switch_status = "red" # Indicates cancelled or terminated actively
+    await db.commit()
+    
+    return {"status": "success", "message": f"Successfully automated cancellation for {sub.merchant_name}"}

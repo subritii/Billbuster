@@ -9,6 +9,7 @@ The graph encodes the event-driven routing logic:
   KILL_SWITCH_STATUS_UPDATE → Notification Agent
   DISPUTE_INITIATED      → Refund Recoup Agent
   DISPUTE_DRAFT_READY    → Notification Agent
+  CHECK_FOLLOW_UPS       → Follow Up Agent
 """
 from __future__ import annotations
 
@@ -136,6 +137,23 @@ async def node_notification(state: OrchestratorState) -> OrchestratorState:
     return state
 
 
+async def node_follow_up(state: OrchestratorState) -> OrchestratorState:
+    """Run the Follow Up agent to monitor replies and escalate chargebacks."""
+    from db.session import get_session_factory
+    from shared.bus import get_bus
+    from agents.follow_up.agent import FollowUpAgent
+
+    async with get_session_factory()() as db:
+        agent = FollowUpAgent(db=db, bus=get_bus())
+        try:
+            await agent.run(user_id=state["user_id"])
+            state["emitted_events"].append({"node": "follow_up", "status": "ok"})
+        except Exception as exc:
+            state["errors"].append(f"follow_up: {exc}")
+
+    return state
+
+
 # ---------------------------------------------------------------------------
 # Routing logic
 # ---------------------------------------------------------------------------
@@ -151,6 +169,7 @@ def route_event(state: OrchestratorState) -> str:
         "KILL_SWITCH_STATUS_UPDATE": "notification",
         "DISPUTE_INITIATED": "refund_recoup",
         "DISPUTE_DRAFT_READY": "notification",
+        "CHECK_FOLLOW_UPS": "follow_up",
     }
     return routing.get(event_type, END)
 
@@ -174,6 +193,7 @@ def build_graph() -> StateGraph:
     graph.add_node("guardian", node_guardian)
     graph.add_node("refund_recoup", node_refund_recoup)
     graph.add_node("notification", node_notification)
+    graph.add_node("follow_up", node_follow_up)
 
     # Entry point: route based on event type
     graph.set_conditional_entry_point(
@@ -183,6 +203,7 @@ def build_graph() -> StateGraph:
             "guardian": "guardian",
             "notification": "notification",
             "refund_recoup": "refund_recoup",
+            "follow_up": "follow_up",
             END: END,
         },
     )
@@ -198,6 +219,7 @@ def build_graph() -> StateGraph:
     graph.add_edge("guardian", END)
     graph.add_edge("refund_recoup", END)
     graph.add_edge("notification", END)
+    graph.add_edge("follow_up", END)
 
     return graph
 

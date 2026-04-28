@@ -183,6 +183,7 @@ class DisputeModel(Base):
     )
     transaction_id: Mapped[str] = mapped_column(String, nullable=False)
     status: Mapped[str] = mapped_column(String, default="initiated")
+    escalation_status: Mapped[str] = mapped_column(String, default="none")
     draft_email_subject: Mapped[str | None] = mapped_column(String, nullable=True)
     draft_email_body: Mapped[str | None] = mapped_column(Text, nullable=True)
     tos_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -43,6 +43,15 @@ async def lifespan(app: FastAPI):
     router_task = asyncio.create_task(run_router(settings.redis_url))
     logger.info("Orchestrator router started")
 
+    # Create tables
+    from db.schema import Base
+    from db.session import get_engine
+    engine = get_engine()
+    async with engine.begin() as conn:
+        from db.schema import UserModel, SubscriptionModel, TransactionModel, DisputeModel
+        await conn.run_sync(Base.metadata.create_all)
+    logger.info("DB tables verified")
+
     yield
 
     # Shutdown

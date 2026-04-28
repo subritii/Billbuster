@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import clsx from "clsx";
 import {
   LayoutDashboard,
   CreditCard,
@@ -14,7 +13,7 @@ import {
 } from "lucide-react";
 import { clearToken } from "@/lib/auth";
 
-const nav = [
+const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/subscriptions", label: "Subscriptions", icon: CreditCard },
   { href: "/alerts", label: "Alerts", icon: Bell },
@@ -32,39 +31,33 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="flex h-screen w-60 flex-col border-r border-gray-200 bg-white">
+    <aside className="sidebar">
       {/* Logo */}
-      <div className="flex items-center gap-2 px-6 py-5 border-b border-gray-100">
-        <ShieldAlert className="h-6 w-6 text-indigo-600" />
-        <span className="text-base font-semibold text-gray-900">BillBuster</span>
+      <div className="flex-between" style={{ paddingBottom: '16px', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <ShieldAlert color="var(--accent-primary)" size={24} />
+          <h2 style={{ margin: 0, fontSize: '1.25rem' }}>BillBuster</h2>
+        </div>
       </div>
 
       {/* Nav links */}
-      <nav className="flex-1 space-y-0.5 px-3 py-4">
-        {nav.map(({ href, label, icon: Icon }) => (
+      <nav className="sidebar-nav" style={{ flex: 1 }}>
+        {navItems.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
-            className={clsx(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-              pathname.startsWith(href)
-                ? "bg-indigo-50 text-indigo-700"
-                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-            )}
+            className={`nav-link ${pathname.startsWith(href) ? "active" : ""}`}
           >
-            <Icon className="h-4 w-4" />
+            <Icon size={18} />
             {label}
           </Link>
         ))}
       </nav>
 
       {/* Logout */}
-      <div className="border-t border-gray-100 px-3 py-4">
-        <button
-          onClick={handleLogout}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
-        >
-          <LogOut className="h-4 w-4" />
+      <div style={{ paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
+        <button onClick={handleLogout} className="nav-link" style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
+          <LogOut size={18} />
           Log out
         </button>
       </div>
