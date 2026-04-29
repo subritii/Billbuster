@@ -19,30 +19,29 @@ Always respond with valid JSON only.
 """
 
 DISPUTE_USER = """\
-Draft a refund request email for the following situation:
+Draft a refund request email for the following price hike dispute:
 
-## Subscription Details
 Merchant: {merchant_name}
-Category: {category}
 Billing cycle: every {billing_cycle_days} days
 Disputed charge: ${disputed_amount} on {disputed_date}
-Total paid in last 12 billing cycles: ${total_charged}
+Total paid in last 12 months: ${total_charged}
 
-## Billing History
+Billing history (oldest → newest):
 {billing_history}
 
-## Terms of Service Excerpt (if available)
-{tos_excerpt}
+Additional context: {additional_context}
 
-## Additional Context
-{additional_context}
+The email must:
+- Clearly state the original price and the new (higher) price with exact dates
+- Request a refund of the difference for the most recent charge
+- Be professional but firm
+- Be under 200 words
 
 Respond with this exact JSON structure:
 {{
   "subject": "<email subject line>",
   "body": "<full email body>",
-  "refund_amount_requested": "<dollar amount or 'full'>",
-  "key_arguments": ["<argument 1>", "<argument 2>", ...]
+  "key_arguments": ["<argument 1>", "<argument 2>"]
 }}
 """
 

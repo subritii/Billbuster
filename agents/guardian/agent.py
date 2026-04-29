@@ -102,6 +102,7 @@ class GuardianAgent:
             payload={
                 "price_hike_id": hike.id,
                 "subscription_id": sub.id,
+                "transaction_id": hike.transaction_id,
                 "merchant_name": sub.merchant_name,
                 "previous_amount": str(hike.previous_amount),
                 "new_amount": str(hike.new_amount),

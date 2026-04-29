@@ -8,7 +8,7 @@ The graph encodes the event-driven routing logic:
   TRIAL_EXPIRING         → Notification Agent
   KILL_SWITCH_STATUS_UPDATE → Notification Agent
   DISPUTE_INITIATED      → Refund Recoup Agent
-  DISPUTE_DRAFT_READY    → Notification Agent
+  DISPUTE_DRAFT_READY    → Notification Agentok
   CHECK_FOLLOW_UPS       → Follow Up Agent
 """
 from __future__ import annotations
@@ -45,7 +45,8 @@ async def node_ghost_detector(state: OrchestratorState) -> OrchestratorState:
     from agents.ghost_detector.agent import GhostPlanDetector
 
     transaction_ids = state["event_payload"].get("transaction_ids", [])
-    if not transaction_ids:
+    email_event_ids = state["event_payload"].get("email_event_ids", [])
+    if not transaction_ids and not email_event_ids:
         return state
 
     async with get_session_factory()() as db:
@@ -55,6 +56,7 @@ async def node_ghost_detector(state: OrchestratorState) -> OrchestratorState:
             await agent.run(
                 user_id=state["user_id"],
                 transaction_ids=transaction_ids,
+                email_event_ids=email_event_ids,
             )
             state["emitted_events"].append({"node": "ghost_detector", "status": "ok"})
         except Exception as exc:

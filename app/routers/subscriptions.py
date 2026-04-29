@@ -88,13 +88,14 @@ async def get_horizon(
     current_user: UserModel = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
 ):
-    """Return subscriptions billing within the next 7 days, ordered by date."""
+    """Return trial subscriptions converting to paid within the next 7 days."""
     now = datetime.now(timezone.utc)
     horizon = now + timedelta(days=7)
 
     result = await db.execute(
         select(SubscriptionModel).where(
             SubscriptionModel.user_id == current_user.id,
+            SubscriptionModel.is_trial == True,
             SubscriptionModel.next_billing_date.isnot(None),
             SubscriptionModel.next_billing_date <= horizon,
         )

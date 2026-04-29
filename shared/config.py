@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     # Anthropic
     anthropic_api_key: str = ""
 
+    # Google Gemini
+    gemini_api_key: str = ""
+
+    # Groq
+    groq_api_key: str = ""
+
     # Plaid
     plaid_client_id: str = ""
     plaid_secret: str = ""

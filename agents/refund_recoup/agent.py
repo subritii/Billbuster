@@ -16,13 +16,12 @@ from __future__ import annotations
 import json
 import logging
 
-import anthropic
+from groq import AsyncGroq
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agents.refund_recoup.draft_templates import DISPUTE_SYSTEM, DISPUTE_USER
 from agents.refund_recoup.evidence_collector import collect_evidence
-from agents.refund_recoup.tos_scraper import scrape_tos
 from db.schema import DisputeModel, SubscriptionModel
 from shared.config import get_settings
 from shared.events import DisputeDraftReadyEvent
@@ -39,8 +38,8 @@ class RefundRecoupAgent:
     def __init__(self, db: AsyncSession, bus) -> None:
         self._db = db
         self._bus = bus
-        self._client = anthropic.AsyncAnthropic(api_key=get_settings().anthropic_api_key)
-        self._model = get_settings().claude_model
+        self._client = AsyncGroq(api_key=get_settings().groq_api_key)
+        self._model = "llama-3.3-70b-versatile"
 
     async def run(
         self,
@@ -70,28 +69,18 @@ class RefundRecoupAgent:
             transaction_id=dispute.transaction_id,
         )
 
-        # 3. Scrape ToS (best-effort)
-        tos_excerpt = None
-        cancel_url = evidence["subscription"].get("cancel_url")
-        if cancel_url:
-            try:
-                tos_excerpt = await scrape_tos(cancel_url)
-            except Exception as exc:
-                logger.warning("ToS scrape failed for %s: %s", cancel_url, exc)
+        # 3. Draft email via Claude (no ToS scraping — too slow, not needed)
+        draft = await self._draft_dispute_email(evidence, additional_context)
 
-        # 4. Draft email via Claude
-        draft = await self._draft_dispute_email(evidence, tos_excerpt, additional_context)
-
-        # 5. Persist draft
+        # 4. Persist draft
         dispute.draft_email_subject = draft.get("subject")
         dispute.draft_email_body = draft.get("body")
-        dispute.tos_excerpt = tos_excerpt
         dispute.evidence_summary = json.dumps(draft.get("key_arguments", []))
         dispute.status = DisputeStatus.DRAFT_READY.value
 
         await self._db.commit()
 
-        # 6. Emit DISPUTE_DRAFT_READY
+        # 5. Emit DISPUTE_DRAFT_READY
         event = DisputeDraftReadyEvent(
             user_id=user_id,
             payload={
@@ -107,7 +96,6 @@ class RefundRecoupAgent:
     async def _draft_dispute_email(
         self,
         evidence: dict,
-        tos_excerpt: str | None,
         additional_context: str,
     ) -> dict:
         """Call Claude to generate the dispute email draft."""
@@ -126,18 +114,19 @@ class RefundRecoupAgent:
             disputed_date=disputed["date"][:10],
             total_charged=evidence["total_charged_last_12"],
             billing_history=billing_history_str,
-            tos_excerpt=tos_excerpt or "Not available",
             additional_context=additional_context or "None provided",
         )
 
-        response = await self._client.messages.create(
+        response = await self._client.chat.completions.create(
             model=self._model,
-            max_tokens=1024,
-            system=DISPUTE_SYSTEM,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": DISPUTE_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0,
         )
 
-        raw = response.content[0].text.strip()
+        raw = response.choices[0].message.content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         try:
             return json.loads(raw)
         except json.JSONDecodeError:

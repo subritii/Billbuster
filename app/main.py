@@ -11,7 +11,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import alerts, auth, disputes, subscriptions
+from app.routers import alerts, auth, disputes, ingestion, subscriptions
 from shared.bus import get_bus
 from shared.config import get_settings
 
@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(auth.router)
+    app.include_router(ingestion.router)
     app.include_router(subscriptions.router)
     app.include_router(disputes.router)
     app.include_router(alerts.router)

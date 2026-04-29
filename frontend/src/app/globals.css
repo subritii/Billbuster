@@ -1,5 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap');
 
+/* Safelist dynamic classes used in Record lookups (Tailwind v4 purge fix) */
+@source inline("{bg-green,bg-yellow,bg-red,bg-amber,bg-orange,bg-indigo,bg-gray,bg-emerald}-{50,100,400,500}");
+@source inline("{text-green,text-yellow,text-red,text-amber,text-orange,text-indigo,text-gray,text-emerald}-{600,700,800}");
+@source inline("{bg-green,bg-yellow,bg-red,bg-amber,bg-emerald}-400");
+
 :root {
   --bg-base: #0f172a;
   --bg-panel: rgba(30, 41, 59, 0.7);

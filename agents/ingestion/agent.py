@@ -38,7 +38,11 @@ class IngestionAgent:
 
         # 1. Fetch raw data
         transactions = await self._fetch_transactions(user_id, plaid_access_token)
-        emails = await self._fetch_emails(user_id, gmail_credentials_json)
+        try:
+            emails = await self._fetch_emails(user_id, gmail_credentials_json)
+        except Exception as exc:
+            logger.warning("Gmail fetch failed (token may be expired) — proceeding with Plaid only: %s", exc)
+            emails = []
 
         # 2. Persist (deduplicate by Plaid ID / Gmail message ID)
         new_txn_ids = await self._persist_transactions(transactions)

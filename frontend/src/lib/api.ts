@@ -116,6 +116,10 @@ export interface Dispute {
   created_at: string;
 }
 
+export async function getDisputes(): Promise<Dispute[]> {
+  return request("/disputes");
+}
+
 export async function initiateDispute(
   subscription_id: string,
   transaction_id: string,
@@ -133,6 +137,10 @@ export async function getDispute(id: string): Promise<Dispute> {
 
 export async function sendDispute(id: string): Promise<{ status: string }> {
   return request(`/disputes/${id}/send`, { method: "POST" });
+}
+
+export async function cancelDispute(id: string): Promise<void> {
+  return request(`/disputes/${id}`, { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +165,18 @@ export async function getAlerts(unread_only = false): Promise<Alert[]> {
 
 export async function markAlertRead(id: string): Promise<void> {
   return request(`/alerts/${id}/read`, { method: "PATCH" });
+}
+
+export async function markAlertUnread(id: string): Promise<void> {
+  return request(`/alerts/${id}/unread`, { method: "PATCH" });
+}
+
+export async function getConnectionStatus(): Promise<{ plaid_connected: boolean; gmail_connected: boolean }> {
+  return request("/auth/status");
+}
+
+export async function triggerSync(): Promise<{ status: string; message: string }> {
+  return request("/ingestion/sync", { method: "POST" });
 }
 
 export function getGmailConnectUrl(): string {

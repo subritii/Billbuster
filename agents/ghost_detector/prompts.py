@@ -52,10 +52,20 @@ Preserve the original order of merchant strings.
 
 SUBSCRIPTION_DETECT_SYSTEM = """\
 You are a financial analyst specialising in detecting recurring subscription charges.
-Given a list of transactions for a single merchant, determine:
-1. Whether this is a recurring subscription (not a one-time purchase)
-2. The most likely billing cycle in days (7, 14, 30, 90, 365, etc.)
-3. Whether this is currently in a free trial period
+A subscription is a fixed-amount, recurring charge for ongoing access to a service — NOT a usage-based or transactional charge.
+
+Rules for classifying as a subscription (ALL must be true):
+1. The merchant sells access to a service on a recurring basis (SaaS, streaming, cloud, fitness, news, etc.)
+2. The charge amount is identical or near-identical across occurrences (fixed pricing)
+3. The interval between charges is regular (weekly, monthly, quarterly, annually)
+
+NOT subscriptions — always return false for these:
+- Airlines, hotels, car rentals (travel bookings)
+- Ride-sharing (Uber, Lyft) — usage-based, variable trips
+- Restaurants, coffee shops, grocery stores
+- Retail purchases (Amazon individual orders, Apple Store hardware)
+- Utilities billed at variable amounts
+- Any merchant whose core business is transactional, not subscription-based
 
 Respond with valid JSON only.
 """
@@ -65,12 +75,59 @@ Merchant: {merchant_name}
 Transactions (sorted by date, most recent first):
 {transaction_list}
 
+First, ask yourself: is {merchant_name} a business that sells subscriptions or memberships?
+If not (e.g. airline, taxi, restaurant), immediately return is_subscription: false.
+
 Respond with:
 {{
   "is_subscription": <true|false>,
   "billing_cycle_days": <integer or null>,
   "is_trial": <true|false>,
   "trial_end_estimate": "<ISO date or null>",
+  "confidence": <0.0 to 1.0>,
+  "reasoning": "<one sentence explaining your decision>"
+}}
+"""
+
+EMAIL_SUBSCRIPTION_SYSTEM = """\
+You are a subscription billing expert. Analyze email receipts and billing notifications
+to extract subscription information.
+
+From the email content, extract:
+- The service/product name (merchant_name)
+- The subscription category
+- The billing amount (as a number, no currency symbol)
+- The billing cycle in days (30 for monthly, 365 for annual, 7 for weekly)
+- Whether this is a free trial
+- The trial end date if it's a trial
+- The cancellation URL if mentioned
+- The next billing date if mentioned
+
+Always respond with valid JSON only — no markdown, no explanation.
+If this email is NOT about a subscription (e.g. promotional, unrelated), set is_subscription to false.
+"""
+
+EMAIL_SUBSCRIPTION_USER = """\
+Analyze this email for subscription information:
+
+Subject: {subject}
+From: {sender}
+Date: {date}
+
+Body:
+{body}
+
+Respond with:
+{{
+  "is_subscription": <true|false>,
+  "merchant_name": "<service name>",
+  "category": "<one of: streaming, software, cloud_storage, fitness, news_media, music, food_delivery, digital_service, unknown>",
+  "amount": <number or null>,
+  "billing_cycle_days": <30|365|7|14|90 or null>,
+  "is_trial": <true|false>,
+  "trial_end_date": "<ISO date string or null>",
+  "next_billing_date": "<ISO date string or null>",
+  "cancel_url": "<URL or null>",
   "confidence": <0.0 to 1.0>
 }}
 """

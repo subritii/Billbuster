@@ -92,6 +92,19 @@ async def initiate_dispute(
     return _to_response(dispute)
 
 
+@router.get("", response_model=list[DisputeResponse])
+async def list_disputes(
+    current_user: UserModel = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    result = await db.execute(
+        select(DisputeModel)
+        .where(DisputeModel.user_id == current_user.id)
+        .order_by(DisputeModel.created_at.desc())
+    )
+    return [_to_response(d) for d in result.scalars().all()]
+
+
 @router.get("/{dispute_id}", response_model=DisputeResponse)
 async def get_dispute(
     dispute_id: str,
@@ -162,6 +175,28 @@ async def send_dispute(
     await db.commit()
 
     return {"status": "sent", "dispute_id": dispute_id}
+
+
+@router.delete("/{dispute_id}", status_code=204)
+async def cancel_dispute(
+    dispute_id: str,
+    current_user: UserModel = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Cancel and delete a dispute that hasn't been sent yet."""
+    result = await db.execute(
+        select(DisputeModel).where(
+            DisputeModel.id == dispute_id,
+            DisputeModel.user_id == current_user.id,
+        )
+    )
+    dispute = result.scalar_one_or_none()
+    if dispute is None:
+        raise HTTPException(status_code=404, detail="Dispute not found")
+    if dispute.status == "sent":
+        raise HTTPException(status_code=400, detail="Cannot cancel a dispute that has already been sent")
+    await db.delete(dispute)
+    await db.commit()
 
 
 def _to_response(dispute: DisputeModel) -> DisputeResponse:

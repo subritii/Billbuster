@@ -82,6 +82,26 @@ async def mark_read(
     return {"status": "read"}
 
 
+@router.patch("/{alert_id}/unread")
+async def mark_unread(
+    alert_id: str,
+    current_user: UserModel = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    result = await db.execute(
+        select(AlertModel).where(
+            AlertModel.id == alert_id,
+            AlertModel.user_id == current_user.id,
+        )
+    )
+    alert = result.scalar_one_or_none()
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    alert.read_at = None
+    await db.commit()
+    return {"status": "unread"}
+
+
 @router.patch("/preferences")
 async def update_preferences(
     body: NotificationPreferencesRequest,

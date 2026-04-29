@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
@@ -28,6 +28,9 @@ from db.session import get_db_session
 from shared.config import get_settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Temporary in-memory store for PKCE code verifiers (keyed by user_id)
+_oauth_verifiers: dict[str, str] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +85,15 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db_session)):
     return TokenResponse(access_token=create_access_token(user.id))
 
 
+@router.get("/status")
+async def connection_status(current_user: UserModel = Depends(get_current_user)):
+    """Return which third-party accounts the current user has connected."""
+    return {
+        "plaid_connected": current_user.plaid_access_token is not None,
+        "gmail_connected": current_user.gmail_credentials_json is not None,
+    }
+
+
 @router.post("/plaid/link")
 async def plaid_link(current_user: UserModel = Depends(get_current_user)):
     """Generate a Plaid Link token for the frontend OAuth flow."""
@@ -94,15 +106,26 @@ async def plaid_link(current_user: UserModel = Depends(get_current_user)):
 @router.post("/plaid/exchange")
 async def plaid_exchange(
     body: PlaidExchangeRequest,
+    background_tasks: BackgroundTasks,
     current_user: UserModel = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
 ):
     """Exchange a Plaid public token for a permanent access token and store it."""
     from agents.ingestion.plaid_client import exchange_public_token
+    from app.routers.ingestion import _run_ingestion
 
     access_token = exchange_public_token(body.public_token)
     current_user.plaid_access_token = access_token
     await db.commit()
+
+    # Auto-trigger ingestion in the background
+    background_tasks.add_task(
+        _run_ingestion,
+        user_id=current_user.id,
+        plaid_access_token=access_token,
+        gmail_credentials_json=current_user.gmail_credentials_json or "{}",
+    )
+
     return {"status": "connected"}
 
 
@@ -144,11 +167,22 @@ async def gmail_auth(
         scopes=["https://www.googleapis.com/auth/gmail.readonly"],
     )
     flow.redirect_uri = settings.google_redirect_uri
+
+    # Generate PKCE code verifier + challenge manually
+    import hashlib, base64, secrets
+    code_verifier = secrets.token_urlsafe(96)
+    code_challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(code_verifier.encode()).digest()
+    ).rstrip(b"=").decode()
+    _oauth_verifiers[user_id] = code_verifier
+
     authorization_url, state = flow.authorization_url(
         access_type="offline",
         include_granted_scopes="true",
         prompt="consent",
-        state=user_id,  # Pass user_id as state so callback knows who to store for
+        state=user_id,
+        code_challenge=code_challenge,
+        code_challenge_method="S256",
     )
     return RedirectResponse(authorization_url)
 
@@ -157,6 +191,7 @@ async def gmail_auth(
 async def gmail_callback(
     code: str,
     state: str,  # user_id
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db_session),
 ):
     """Handle Gmail OAuth2 callback, store credentials."""
@@ -182,7 +217,8 @@ async def gmail_callback(
         state=state,
     )
     flow.redirect_uri = settings.google_redirect_uri
-    flow.fetch_token(code=code)
+    code_verifier = _oauth_verifiers.pop(state, None)
+    flow.fetch_token(code=code, code_verifier=code_verifier)
 
     creds = flow.credentials
     creds_data = {
@@ -199,5 +235,15 @@ async def gmail_callback(
     if user:
         user.gmail_credentials_json = json.dumps(creds_data)
         await db.commit()
+
+        # Auto-trigger ingestion in the background if Plaid is also connected
+        if user.plaid_access_token:
+            from app.routers.ingestion import _run_ingestion
+            background_tasks.add_task(
+                _run_ingestion,
+                user_id=user.id,
+                plaid_access_token=user.plaid_access_token,
+                gmail_credentials_json=json.dumps(creds_data),
+            )
 
     return RedirectResponse("http://localhost:3001/settings?gmail=connected", status_code=302)

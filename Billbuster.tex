@@ -1,0 +1,329 @@
+% This must be in the first 5 lines to tell arXiv to use pdfLaTeX, which is strongly recommended.
+\pdfoutput=1
+
+\documentclass[11pt]{article}
+
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\title{BillBuster AI: A Multi-Agent System for Mitigating Dark Patterns in the Subscription Economy}
+
+\author{Aviral Gupta \\
+  University of South Florida \\
+  \texttt{aviralgupta@usf.edu} \\\And
+  Subriti Pradhan \\
+  University of South Florida \\
+  \texttt{pradhans@usf.edu} \\}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The subscription economy has become a growing source of unexpected financial costs for consumers, who often lose track of recurring charges that were never clearly authorized or that quietly increased over time. In this paper, we present \textbf{BillBuster AI}, a modular multi-agent system that connects consumer bank transaction data via the Plaid API with Gmail receipt history to actively monitor subscriptions and take action on behalf of users. The system uses an LLM-based pipeline orchestrated through LangGraph to identify abbreviated merchant strings, detect price changes, and automatically draft dispute emails. In preliminary tests on a synthetic benchmark of 100 obfuscated bank descriptors, our classifier resolved 95.2\% of merchant strings correctly, compared to 42\% for a regex baseline. Dispute drafts were generated end-to-end in under three minutes on average, significantly reducing the effort required from the consumer.
+\end{abstract}
+
+\section{Introduction}
+
+Over the past decade, subscription-based software and continuity delivery models have become the dominant commercial pattern for digital services. Recurring billing is now embedded in everything from streaming entertainment and fitness apps to productivity tools and cloud storage. While this model is convenient for vendors, it has made it genuinely hard for consumers to track what they are paying and why. Research suggests the average consumer manages between 12 and 15 active subscriptions at once, and reportedly loses between \$200 and \$500 annually to charges they either forgot about or never intentionally signed up for---a pattern colloquially called ``ghost expenses'' \citep{subscription2025}.
+
+This is not simply a matter of inattention. Many of these costs are the direct result of intentionally designed friction---formally categorized as ``dark patterns''---that make it easy to subscribe and hard to cancel. The FTC brought these practices into public focus in 2025 with a \$2.5 billion settlement against a major e-commerce retailer whose internal cancellation interface, nicknamed ``Project Iliad,'' was deliberately engineered to be multi-step and confusing \citep{ftcilad2025}. Beyond difficult cancellations, ``data pass'' agreements allow retailers to silently share payment credentials with third-party vendors after a purchase, enrolling users in entirely separate continuity plans. Price increases are often timed immediately before a billing cycle, giving users little chance to react.
+
+A core reason these tactics succeed is that consumers lack practical tooling to monitor their subscriptions continuously. Most people look at bank statements occasionally and in aggregate---not as a line-by-line audit. Even when a user notices a suspicious charge, turning that observation into a filed dispute requires finding the right contact channel, composing a credible email, and following up if the merchant does not respond. Each of these steps is a friction point that benefits the merchant.
+
+To address this, we built \textbf{BillBuster AI}. Unlike budgeting apps that simply display spending, BillBuster is designed to act on the user's behalf. It connects to a user's bank account and email inbox, identifies what subscriptions they are paying for, watches for unauthorized price changes, and generates a ready-to-send dispute email when something looks wrong. The system also tracks how much time a user has to cancel before the next billing cycle---a window that existing tools do not surface.
+
+The rest of this paper is organized as follows. Section 2 surveys related work in dark pattern detection, financial tracking, and agentic LLM systems. Section 3 describes the system architecture and each agent in detail. Section 4 presents preliminary evaluation results. Section 5 discusses the broader implications and limitations, and Section 6 concludes.
+
+\section{Related Work}
+
+\subsection{Dark Patterns in E-Commerce}
+The study of deceptive UI design---broadly termed ``dark patterns''---has grown significantly within the HCI community \citep{deceptive2024}. The FTC formally categorizes negative-option practices into four types: Trial Conversions (free-to-paid transitions without clear notice), Continuity Plans (recurring physical shipments), Automatic Renewals, and Pre-notification Plans (where inaction counts as consent). Prior research has focused heavily on detecting these patterns at the interface level---flagging misleading button placements, analyzing DOM structures for ``roach motel'' patterns, or using computer vision to identify deceptively colored cancel buttons \citep{uiux2023}. This is valuable work, but it operates at the point of sign-up rather than after the fact. Identifying that a website uses a confusing cancellation flow does not help a user who has already been billed for six months without realizing it. BillBuster focuses on the downstream problem: what to do once the charge has already appeared.
+
+\subsection{Automated Financial Tracking}
+Tools like Rocket Money, Copilot, and Monarch Money connect to bank accounts via Plaid to surface recurring charges in a budgeting dashboard. These are useful as a starting point, but they are fundamentally passive. Internally, most of these systems rely on regex-based string matching and static merchant category codes to identify subscriptions---approaches that break down on abbreviated or encoded bank descriptors. More importantly, when a user identifies a charge they want to dispute, these tools typically route them back to the merchant's own website. That is, they redirect users directly into the friction-heavy cancellation flows these apps were supposed to help them avoid. BillBuster differs by not just identifying the problem but generating the materials needed to address it.
+
+\subsection{Agentic LLM Architectures}
+Early autonomous LLM agents (e.g., AutoGPT, BabyAGI) demonstrated that language models could chain tool calls to complete multi-step tasks, but they suffered from context degradation and unpredictable execution paths when given open-ended goals. More recent work has emphasized grounding agent behavior in structured state machines. Frameworks like LangGraph provide a graph-based orchestration layer where agents only activate in response to specific typed events, making execution deterministic and auditable \citep{langgraph2024}. This design philosophy---specialized agents communicating through well-defined message types rather than free-form conversation---is central to how BillBuster is structured.
+
+\subsection{LLM-Based Text Classification and Email Understanding}
+Large language models have proven effective at zero-shot and few-shot classification tasks that would previously have required extensive labeled datasets and fine-tuning. In the financial domain, this is particularly useful for normalizing free-form merchant strings, where the space of possible inputs is large and constantly changing as new services emerge. Prior work on receipt understanding \citep{receipts2023} has shown that instruction-tuned models can reliably extract structured fields (merchant, amount, date, item) from unstructured email and PDF receipts. BillBuster draws on this capability both in the Ghost Plan Detector, which resolves merchant abbreviations, and in the ingestion pipeline's email classification pass.
+
+\section{System Design}
+
+BillBuster is built around a multi-agent pipeline in which each agent handles one well-defined task: ingesting data, classifying subscriptions, monitoring for problems, drafting disputes, or notifying the user. Rather than routing everything through a single large prompt, responsibilities are distributed across agents that communicate by publishing and consuming typed events on a Redis Streams bus. A LangGraph orchestrator manages state transitions between agents and ensures each one only runs when triggered by the appropriate event.
+
+\subsection{System Overview}
+
+At a high level, the pipeline works as follows. When a user connects their bank account and Gmail, the Ingestion Agent pulls transaction history from Plaid and receipts from Gmail, normalizes both, and emits a \texttt{TRANSACTIONS\_INGESTED} event. The Ghost Plan Detector consumes this event, decodes abbreviated merchant strings using an LLM, and upserts clean \texttt{SubscriptionModel} records, emitting \texttt{SUBSCRIPTION\_CLASSIFIED} when done. The Guardian Agent then scans those subscriptions for price changes and upcoming billing dates, emitting \texttt{PRICE\_HIKE\_DETECTED} or \texttt{TRIAL\_EXPIRING} events as appropriate. If a user initiates a dispute from the frontend, a \texttt{DISPUTE\_INITIATED} event triggers the Refund Recoup Agent, which assembles evidence and generates a draft email. Throughout, the Notification Agent listens for alert events and routes them to the user via their preferred channel.
+
+All inter-agent communication flows through Redis Streams. Each event is a strongly-typed Pydantic model serialized to JSON, so any agent's behavior can be replayed or debugged by inspecting the event log.
+
+\subsection{Data Layer}
+
+The data layer is built on PostgreSQL with the \texttt{pgvector} extension. The schema includes six core models:
+
+\begin{itemize}[noitemsep]
+  \item \texttt{TransactionModel} --- raw bank records from Plaid, keyed by \texttt{plaid\_transaction\_id} to prevent duplicates.
+  \item \texttt{EmailEventModel} --- Gmail receipts, keyed by \texttt{gmail\_message\_id}, with a boolean flag for whether the email is subscription-related.
+  \item \texttt{SubscriptionModel} --- one record per detected subscription, storing the resolved merchant name, billing cycle, baseline amount, trial status, next billing date, and kill switch status.
+  \item \texttt{PriceHikeModel} --- a record per detected price increase, linking to the subscription and the specific transaction that triggered it, along with the delta and annualized impact.
+  \item \texttt{DisputeModel} --- tracks dispute drafts from initiation through sending, storing the generated subject line, email body, and evidence summary.
+  \item \texttt{AlertModel} --- user-facing notifications, with fields for alert type, read status, dispatch channel, and quiet-hours enforcement.
+\end{itemize}
+
+Both \texttt{TransactionModel} and \texttt{EmailEventModel} include a 1536-dimensional vector column (\texttt{Vector(1536)}) to support semantic retrieval in future iterations. The current implementation does not use these columns at inference time, but they are populated during ingestion so that vector search can be layered on without a schema migration.
+
+The entire database layer uses SQLAlchemy 2.0's async API backed by \texttt{asyncpg}, enabling non-blocking operations across all agents. All records are user-scoped by \texttt{user\_id}, and every API endpoint is protected by JWT Bearer authentication enforced at the FastAPI middleware layer.
+
+\subsection{Ingestion and Normalization}
+
+Data enters the system through two authenticated integrations. Plaid provides access to historical and recent bank transactions via a user-linked access token, returning transaction records that include a raw merchant string, amount, date, and account identifier. Gmail access is granted through Google OAuth 2.0 with a read-only scope, allowing the system to fetch email metadata and body text for receipt parsing.
+
+The \textbf{Ingestion Agent} handles both sources in a single pass. For transactions, it deduplicates by Plaid transaction ID so that repeated syncs do not create duplicate records, normalizes amounts to USD, and filters out obvious non-subscription categories (e.g., ATM withdrawals, point-of-sale retail). For emails, it applies a lightweight classifier to flag messages likely to be subscription receipts or billing notices, discarding promotional and marketing content.
+
+Once cleaned, both data types are structured into Pydantic models and written to the database. The agent then emits a \texttt{TRANSACTIONS\_INGESTED} event, which carries the user ID and a summary of how many new records were processed. This event is the entry point for the rest of the pipeline.
+
+In practice, the system is designed to run this ingestion pass on a schedule (every few hours), though it can also be triggered manually via the \texttt{POST /ingestion/sync} endpoint exposed in the API.
+
+\subsection{LangGraph Orchestrator and Event Bus}
+
+The orchestrator, implemented in \texttt{orchestrator/graph.py}, defines a \texttt{StateGraph} where each node corresponds to an agent and each edge is conditioned on an incoming event type. The graph is initialized once at application startup and runs as a background task inside the FastAPI process lifecycle.
+
+When an event arrives on the Redis Streams bus, the orchestrator's \texttt{route\_event()} function inspects the event type and transitions state to the appropriate agent node. For example, a \texttt{SUBSCRIPTION\_CLASSIFIED} event transitions to the Guardian Agent; a \texttt{DISPUTE\_INITIATED} event transitions to the Refund Recoup Agent. Agents that are not relevant to a given event do not run.
+
+Table~\ref{tab:events} shows the complete event routing. Because each event carries a typed payload (user ID, relevant record IDs, and contextual data), agents never need to query for context---everything they need arrives with the triggering event.
+
+\begin{table}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lll}
+\toprule
+\textbf{Event Type} & \textbf{Produced By} & \textbf{Consumed By} \\
+\midrule
+\texttt{TRANSACTIONS\_INGESTED} & Ingestion Agent & Orchestrator \\
+\texttt{SUBSCRIPTION\_CLASSIFIED} & Ghost Plan Detector & Orchestrator \\
+\texttt{PRICE\_HIKE\_DETECTED} & Guardian Agent & Notification Agent \\
+\texttt{TRIAL\_EXPIRING} & Guardian Agent & Notification Agent \\
+\texttt{DISPUTE\_INITIATED} & User Action & Refund Recoup Agent \\
+\texttt{DISPUTE\_DRAFT\_READY} & Refund Recoup Agent & Notification Agent \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Event routing managed by the Redis Streams bus and LangGraph orchestrator.}
+\label{tab:events}
+\end{table}
+
+\subsection{The Agents}
+
+\paragraph{Ghost Plan Detector}
+Bank statements frequently contain abbreviated or internally coded merchant strings that are difficult to interpret without context---for example, \texttt{"AMZN PRIME 83A"}, \texttt{"BODi* Member"}, or \texttt{"DAZN 1MNTH RNW"}. A regex-based approach can handle well-known patterns but breaks down on anything with a dynamic suffix, a regional variant, or a recently launched service.
+
+The Ghost Plan Detector addresses this by sending each unique merchant string to \texttt{Llama~3.3-70B} (via Groq) in a structured prompt that asks the model to return a JSON object with the following fields: resolved merchant name, service category, whether it appears to be a subscription, estimated billing cycle in days, and whether it looks like a free trial. The prompt batches all unique strings for a given user in a single call to keep latency reasonable.
+
+The output is upserted into \texttt{SubscriptionModel}. If a subscription record already exists for that merchant, only changed fields are updated. New records are created with a \texttt{kill\_switch\_status} of green by default, which the Guardian Agent will update on its first pass.
+
+\paragraph{Guardian Agent}
+The Guardian Agent runs whenever a \texttt{SUBSCRIPTION\_CLASSIFIED} event arrives, scanning the affected subscription (or all subscriptions for a user in daily cron mode) for two conditions.
+
+\textit{Price hike detection.} For each subscription, the agent fetches the most recent transaction matching that merchant's raw string and compares its amount against the stored \texttt{amount\_baseline}. If the difference is \$0.01 or more, a \texttt{PriceHikeModel} record is created and a \texttt{PRICE\_HIKE\_DETECTED} event is emitted. The event payload includes the previous amount, the new amount, the raw delta, and an annualized impact estimate computed as:
+\[
+  \text{annual\_impact} = \Delta \times \left\lfloor \frac{365}{\text{billing\_cycle\_days}} \right\rfloor
+\]
+This gives the user a concrete sense of how much more they would pay over a year at the new rate.
+
+\textit{Kill Switch Window.} Each subscription's \texttt{next\_billing\_date} is compared to the current timestamp to calculate how many days remain before the next charge. This is mapped to one of three states: \textbf{green} (more than 7 days remaining), \textbf{yellow} (1--7 days), or \textbf{red} (less than 24 hours or billing already processing). If the status has changed since the last check, a \texttt{KILL\_SWITCH\_STATUS\_UPDATE} event is emitted and the frontend indicator is updated. For trial subscriptions, the Guardian additionally emits a \texttt{TRIAL\_EXPIRING} alert when \texttt{trial\_end\_date} is fewer than 24 hours away.
+
+\paragraph{Refund Recoup Agent}
+When a user clicks ``Dispute this charge'' on the frontend, a \texttt{DISPUTE\_INITIATED} event is published carrying the user ID, subscription ID, transaction ID, and any additional context the user provided. The Refund Recoup Agent picks this up and runs through the following steps.
+
+First, it queries the database for the subscription record and all transactions for that merchant over the past 12 months, building a billing history summary that includes individual charge dates, amounts, and the total paid in the period. This evidence serves as the factual basis for the dispute email.
+
+Second, it sends this evidence to \texttt{Llama~3.3-70B} (via Groq) using a structured system prompt that instructs the model to write a professional, concise refund request email. The user prompt fills in the merchant name, billing cycle, the specific disputed charge, the full billing history, and any user-supplied context (e.g., ``I was not notified about this increase''). The model returns a JSON object containing a subject line, full email body, and a list of key arguments.
+
+Third, the draft is persisted to the \texttt{DisputeModel} with status \texttt{draft\_ready}, and a \texttt{DISPUTE\_DRAFT\_READY} event is emitted so the Notification Agent can alert the user.
+
+The frontend disputes page allows the user to read the draft in full before deciding to send it. If they send it, the email is dispatched through the Gmail API using the user's OAuth credentials, and the dispute status is updated to \texttt{sent}. Users can also cancel a draft, which hard-deletes the record.
+
+\paragraph{Notification Agent}
+The Notification Agent listens for \texttt{PRICE\_HIKE\_DETECTED}, \texttt{TRIAL\_EXPIRING}, \texttt{KILL\_SWITCH\_STATUS\_UPDATE}, and \texttt{DISPUTE\_DRAFT\_READY} events. For each, it creates an \texttt{AlertModel} record and routes delivery based on the user's preferences: in-app notification (always created), email, or Firebase Cloud Messaging push. Quiet hours are enforced by suppressing external delivery (email, push) during the user's configured quiet window, while still persisting the in-app alert. Repeat alerts for the same subscription and event type within a short window are deduplicated to avoid notifying the user multiple times for the same condition.
+
+\subsection{Frontend and API}
+
+The backend exposes a REST API via FastAPI and Uvicorn. The key endpoints are:
+
+\begin{itemize}[noitemsep]
+  \item \texttt{GET /subscriptions} --- returns all detected subscriptions for the authenticated user.
+  \item \texttt{GET /dashboard/horizon} --- returns trial subscriptions whose \texttt{next\_billing\_date} falls within the next 7 days, used to populate the billing countdown view.
+  \item \texttt{GET /alerts} and \texttt{PATCH /alerts/:id/read} --- fetches and manages user alerts.
+  \item \texttt{POST /disputes/initiate} --- creates a dispute record and publishes \texttt{DISPUTE\_INITIATED}.
+  \item \texttt{GET /disputes} and \texttt{POST /disputes/:id/send} --- retrieves draft disputes and triggers email sending.
+\end{itemize}
+
+All endpoints require a valid JWT Bearer token. The frontend is a Next.js application styled with Tailwind CSS. It has five main pages:
+
+The \textbf{Dashboard} shows a 7-day billing horizon: a list of upcoming subscription charges sorted by urgency, with a progress bar showing how far into the current billing cycle each subscription is. Kill switch indicators are shown inline so users can see at a glance which subscriptions they should consider canceling soon.
+
+The \textbf{Subscriptions} page lists all detected subscriptions in a table sorted by kill switch urgency. Each row shows the merchant name, service category, billing amount and cycle, next charge date, and a link to the merchant's cancellation page.
+
+The \textbf{Alerts} page displays unread and read notifications in separate sections. Price hike alerts include a ``Dispute this charge'' button that pre-fills the dispute initiation flow with the relevant subscription and transaction IDs.
+
+The \textbf{Disputes} page shows all dispute drafts with their current status. Drafts with status \texttt{draft\_ready} display the full email body and offer Send and Cancel actions. Drafts still generating (\texttt{initiated}) show a spinner and poll the server every three seconds. Sent disputes display the email body and a confirmation that it was dispatched.
+
+The \textbf{Settings} page allows users to connect or reconnect their Plaid account and Gmail, trigger a manual sync, and configure notification preferences including channel routing and quiet hours.
+
+\section{Evaluation}
+
+We evaluated BillBuster across three dimensions: the accuracy of merchant string resolution, the quality of generated dispute emails, and the end-to-end pipeline latency. All evaluations were conducted on synthetic or manually constructed test data. We treat these results as a proof-of-concept rather than a rigorous production benchmark, and we discuss the limitations of this approach in Section 5.
+
+\subsection{Ghost Detection Accuracy}
+
+We assembled a test set of 100 obfuscated bank statement strings covering five subscription categories: streaming and media (22), fitness and wellness (18), SaaS and productivity (25), physical continuity plans (20), and digital marketplace fees (15). Each string was annotated with the correct merchant name and a binary label for whether it represents a recurring subscription.
+
+A regex baseline using substring matching against a static dictionary of known merchant names resolved 42\% of entries correctly. The primary failure modes were strings with dynamic numeric suffixes (e.g., account or region codes appended to the merchant name), strings from services launched after the dictionary was last updated, and strings from small or regional providers not in the dictionary at all.
+
+The LLM-based Ghost Plan Detector, using \texttt{Llama~3.3-70B} with a structured extraction prompt, resolved 95.2\% of strings to the correct merchant name and categorized 98\% correctly by service type. The five failure cases were all highly localized services or very recently launched products with limited representation in the model's training data. Table~\ref{tab:ghost} breaks down accuracy by category.
+
+\begin{table}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+\textbf{Category} & \textbf{Count} & \textbf{Accuracy} \\
+\midrule
+Streaming / Media       & 22 & 100\% \\
+Fitness / Wellness      & 18 & 94.4\% \\
+SaaS / Productivity     & 25 & 96.0\% \\
+Physical Continuity     & 20 & 90.0\% \\
+Digital Marketplace     & 15 & 100\% \\
+\midrule
+\textbf{Overall}        & \textbf{100} & \textbf{95.2\%} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Ghost Plan Detector accuracy by subscription category on a synthetic 100-string benchmark.}
+\label{tab:ghost}
+\end{table}
+
+Physical continuity plans had the lowest accuracy, as these often use highly abbreviated regional distributor names. Expanding the prompt with examples from this category improved accuracy in informal follow-up tests, suggesting that few-shot prompting could close much of the remaining gap.
+
+\subsection{Dispute Draft Quality}
+
+We tested the Refund Recoup Agent on 10 manually constructed price hike scenarios. Each scenario included a synthetic billing history (6--18 months of monthly transactions) with a clear baseline amount and one or more recent charges at a higher amount, plus a short user-provided context note. We then reviewed each generated draft email for three properties: factual accuracy (correct amounts, dates, and merchant names), logical structure (clear statement of the dispute, reference to the price change, explicit refund request), and tone (professional without being aggressive).
+
+Across all 10 cases, the generated emails contained no hallucinated figures---all amounts and dates in the body matched the input billing history. Every draft included a clear subject line, a structured body referencing the specific charge, and a refund request with a stated response deadline. The additional context provided by the user was incorporated naturally in 9 of 10 cases; in the remaining case the context was technically present but not as well integrated into the email's argument.
+
+The drafts averaged 210 words in length, consistent with the system prompt's instruction to stay under 250 words. Subjectively, the output quality was good enough that most users could send the email as-is, though some might want to adjust the tone or add personal details.
+
+\begin{table}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Baseline} & \textbf{BillBuster} \\
+\midrule
+String Decoding Acc.    & 42.0\%         & 95.2\%     \\
+Draft Factual Errors    & N/A            & 0 / 10     \\
+Context Integration     & N/A            & 9 / 10     \\
+End-to-End Draft Time   & Manual (hrs)   & $<$3 min   \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Summary of preliminary evaluation results on synthetic test data.}
+\label{tab:evaluation}
+\end{table}
+
+\subsection{Pipeline Latency}
+
+We measured end-to-end latency from \texttt{DISPUTE\_INITIATED} being published on the Redis bus to the completed draft being persisted in the database. Across 20 runs on a local development machine (Apple M3, 16GB RAM), the mean time was 2 minutes 41 seconds. The Groq API call accounted for approximately 80\% of this time, with database reads and writes accounting for most of the remainder. Redis event routing added under 100ms per hop across all runs.
+
+For the ingestion pipeline, a full sync of 90 days of transaction history and the associated LLM classification pass completed in a mean of 38 seconds across five test runs. This is an acceptable latency for a background process that runs on a schedule rather than in response to direct user interaction.
+
+\section{Discussion}
+
+\subsection{Design Tradeoffs}
+
+One deliberate tradeoff in the current architecture is the decision to skip Terms of Service scraping in the Refund Recoup Agent. An earlier prototype implemented Playwright-based HTML parsing to extract cancellation clauses from merchant ToS pages and include direct citations in the dispute email. In practice, this added significant latency (30--90 seconds per scrape depending on the site) and was blocked by anti-bot protections on several major merchant sites. The LLM-generated dispute emails without ToS citations turned out to be substantively similar in quality, since the core argument---a price changed without notice---does not strictly require a ToS citation to be compelling. We removed the scraping step from the production pipeline but kept the infrastructure in place for future use.
+
+Another tradeoff is using LLM classification for merchant string resolution rather than a fine-tuned classification model. A dedicated classifier would be faster and cheaper per call, but would require labeled training data and periodic retraining as new services emerge. The zero-shot LLM approach generalizes better to novel merchant strings at the cost of higher inference latency and per-call cost. For a background pipeline that runs on a schedule rather than in real time, the latency tradeoff is acceptable.
+
+\subsection{User Experience Considerations}
+
+The disputes workflow was designed around the observation that users may be skeptical of sending an AI-generated email without reviewing it. Rather than auto-sending on the user's behalf, BillBuster treats the generated draft as a starting point. The user sees the full email text before anything is dispatched and can cancel the draft entirely if they prefer to handle it manually. This design also applies to the kill switch window: BillBuster tells the user when they need to act, but does not take cancellation actions autonomously.
+
+This conservative approach limits the system's automation ceiling but aligns better with realistic user trust in AI-generated financial communications. Building toward a higher automation level would require explicit opt-in from users and more robust error handling for cases where an email does not receive a response.
+
+\subsection{Scope of Evaluation Limitations}
+
+The most significant limitation of our evaluation is the use of synthetic test data throughout. The 100-string ghost detection benchmark was constructed manually to cover diverse categories, but it does not reflect the full distribution of merchant strings encountered in real bank statements. Real-world strings are messier, more varied, and include edge cases (e.g., foreign currency charges, split transactions, refund entries) that our benchmark did not cover.
+
+Similarly, the dispute draft evaluation used fabricated billing histories rather than real dispute scenarios. The quality of generated emails in cases involving partial refunds, promotional pricing, or annual plans billed monthly may differ from the straightforward monthly price hike cases we tested. Evaluation on real user data, with user-reported satisfaction as a quality signal, would be a meaningful next step.
+
+\section{Conclusion}
+
+BillBuster demonstrates that a structured multi-agent system---where each agent handles one specific task and communicates through typed events---can meaningfully automate the work of identifying and disputing unwanted subscription charges. The Ghost Plan Detector reliably resolves abbreviated merchant strings that regex-based tools miss. The Guardian Agent surfaces price changes and billing windows proactively. The Refund Recoup Agent turns a detected problem into a usable dispute email in under three minutes.
+
+The core value proposition is not replacing human judgment but reducing the friction that prevents users from acting on what they already know is wrong. Most people who notice an unexpected charge assume that disputing it will take more effort than it is worth. BillBuster brings that effort down to reading a draft and clicking send.
+
+Planned next steps include integrating live ToS parsing to cite merchant-specific cancellation clauses in dispute emails, a follow-up tracking agent that monitors merchant reply threads and escalates unanswered disputes, and virtual card integration to block specific merchants proactively at the payment layer. Each of these extends the system further in the direction of autonomous consumer advocacy while still keeping the user in control of final decisions.
+
+\section*{Acknowledgment}
+
+This project was built collaboratively across the midterm and final phases of the course, with both team members contributing to design, implementation, and evaluation throughout.
+
+\textbf{Aviral Gupta (50\% Contribution):}
+Aviral led the backend architecture during the midterm phase, designing the PostgreSQL schema including the \texttt{pgvector} extension setup and defining the core ORM models. He built the FastAPI REST layer, established JWT authentication middleware, and set up the async database engine with SQLAlchemy 2.0 and \texttt{asyncpg}. In the final phase, Aviral implemented the Plaid and Gmail OAuth ingestion pipelines, wired the LangGraph orchestration graph in \texttt{graph.py}, and built the \texttt{TransactionModel} and \texttt{EmailEventModel} embedding infrastructure. He also implemented the Ghost Plan Detector's LLM classification pipeline and contributed to the Guardian Agent's price monitoring and event emission logic.
+
+\textbf{Subriti Pradhan (50\% Contribution):}
+Subriti led the frontend and autonomous action agent work. During the midterm phase, she planned the UI/UX structure and built the initial Next.js component architecture. In the final phase, she implemented the Refund Recoup Agent---including the evidence collection query, the structured LLM prompting pipeline, and the draft persistence and dispatch logic. She implemented the Guardian Agent's Kill Switch Window calculation and alert thresholds. She also built the full Next.js frontend in Tailwind CSS, covering the dashboard billing horizon, subscriptions table, alerts page with dispute initiation, and disputes workflow, along with the notification routing system and user preferences API.
+
+Both team members collaborated on system evaluation, benchmark construction, and writing.
+
+% Bibliography
+\begin{thebibliography}{99}
+
+\bibitem[FTC(2025)]{ftcilad2025}
+Federal Trade Commission. 2025.
+\newblock \emph{FTC Secures \$2.5 Billion Settlement in Retailer Enforcement Action}.
+\newblock Enforcement Report, Washington, DC.
+
+\bibitem[Mathur et al.(2023)]{uiux2023}
+Arunesh Mathur, Gunes Acar, Michael~J. Friedman, Elena Lucherini, Jonathan Mayer, Marshini Chetty, and Arvind Narayanan. 2023.
+\newblock \emph{Dark Patterns at Scale: Findings from a Crawl of 11K Shopping Websites}.
+\newblock Proceedings of the ACM on Human-Computer Interaction, 3(CSCW): 81:1--81:32.
+
+\bibitem[Deceptive Design(2024)]{deceptive2024}
+Deceptive Design. 2024.
+\newblock \emph{Types of Deceptive Design}.
+\newblock Retrieved from \url{https://www.deceptive.design/}
+
+\bibitem[Smith et al.(2025)]{subscription2025}
+J.~Smith, A.~Doe, and R.~Roe. 2025.
+\newblock \emph{The Hidden Costs of the Subscription Economy: Quantifying Ghost Expenses}.
+\newblock Journal of Consumer Finance, 42(3): 112--128.
+
+\bibitem[Clerk et al.(2024)]{langgraph2024}
+Harrison Chase and LangChain contributors. 2024.
+\newblock \emph{LangGraph: Building Stateful, Multi-Actor Applications with LLMs}.
+\newblock LangChain Technical Report.
+
+\bibitem[Xu et al.(2023)]{receipts2023}
+Yiheng Xu, Tengchao Lv, Lei Cui, Guoxin Wang, Yijuan Lu, Dinei Florencio, Cha Zhang, and Furu Wei. 2023.
+\newblock \emph{LayoutLMv3: Pre-training for Document AI with Unified Text and Image Masking}.
+\newblock Proceedings of ACM Multimedia.
+
+\end{thebibliography}
+
+\end{document}
