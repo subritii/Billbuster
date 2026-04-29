@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getSubscriptions, initiateDispute, getDispute, sendDispute, type Subscription, type Dispute } from "@/lib/api";
 import { FileText, Send, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import clsx from "clsx";
 
 export default function DisputesPage() {
   const [subs, setSubs] = useState<Subscription[]>([]);
@@ -33,17 +34,17 @@ export default function DisputesPage() {
   }
 
   return (
-    <div className="px-8 py-8 max-w-3xl">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-3xl animate-fade-in">
+      <div className="flex-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Disputes</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-white">Disputes</h1>
+          <p className="text-sm text-gray mt-0.5">
             Draft and send refund requests with AI-generated evidence.
           </p>
         </div>
         <button
           onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
+          className="btn-primary flex items-center gap-2"
         >
           <FileText className="h-4 w-4" />
           New dispute
@@ -55,12 +56,12 @@ export default function DisputesPage() {
       )}
 
       {disputes.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-16 text-center">
-          <FileText className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-          <p className="text-sm text-gray-500">No disputes yet. Click "New dispute" to get started.</p>
+        <div className="glass-panel p-10 text-center">
+          <FileText className="h-10 w-10 text-gray mx-auto mb-4 opacity-50" />
+          <p className="text-gray">No disputes yet. Click "New dispute" to get started.</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="flex-column gap-6">
           {disputes.map((d) => (
             <DisputeCard
               key={d.id}
@@ -104,20 +105,20 @@ function InitiateForm({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-indigo-100 bg-indigo-50 p-5 mb-6 space-y-4">
-      <p className="text-sm font-semibold text-gray-900">Initiate a new dispute</p>
+    <form onSubmit={submit} className="glass-panel p-6 mb-8 space-y-5">
+      <p className="text-lg font-semibold text-white">Initiate a new dispute</p>
 
       <div>
-        <label className="block text-xs font-medium text-gray-700 mb-1">Subscription</label>
+        <label className="block text-sm font-medium text-gray mb-2">Subscription</label>
         <select
           value={subId}
           onChange={(e) => setSubId(e.target.value)}
           required
-          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-accent-primary"
         >
           {subs.length === 0 && <option value="">No subscriptions found</option>}
           {subs.map((s) => (
-            <option key={s.id} value={s.id}>
+            <option key={s.id} value={s.id} className="bg-slate-800">
               {s.merchant_name} — ${s.amount_baseline}
             </option>
           ))}
@@ -125,41 +126,41 @@ function InitiateForm({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-700 mb-1">Transaction ID</label>
+        <label className="block text-sm font-medium text-gray mb-2">Transaction ID</label>
         <input
           value={txnId}
           onChange={(e) => setTxnId(e.target.value)}
           required
           placeholder="e.g. txn_abc123"
-          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-accent-primary"
         />
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-700 mb-1">
-          Additional context <span className="text-gray-400">(optional)</span>
+        <label className="block text-sm font-medium text-gray mb-2">
+          Additional context <span className="text-gray/50">(optional)</span>
         </label>
         <textarea
           value={context}
           onChange={(e) => setContext(e.target.value)}
-          rows={2}
+          rows={3}
           placeholder="e.g. I cancelled but was still charged."
-          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm resize-none"
+          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-accent-primary"
         />
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex gap-3 pt-2">
         <button
           type="submit"
           disabled={loading || subs.length === 0}
-          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="btn-primary flex items-center gap-2 disabled:opacity-50"
         >
-          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {loading && <Loader2 className="h-4 w-4 animate-spin" />}
           {loading ? "Initiating…" : "Submit"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg px-4 py-1.5 text-sm text-gray-600 hover:bg-white">
+        <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-gray hover:text-white transition-colors">
           Cancel
         </button>
       </div>
@@ -178,11 +179,11 @@ function DisputeCard({
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const statusColors: Record<string, string> = {
-    initiated: "bg-gray-100 text-gray-700",
-    draft_ready: "bg-indigo-100 text-indigo-700",
-    sent: "bg-emerald-100 text-emerald-700",
-    escalated: "bg-red-100 text-red-700",
+  const statusClasses: Record<string, string> = {
+    initiated: "badge",
+    draft_ready: "badge-blue",
+    sent: "badge-green",
+    escalated: "badge-red",
   };
 
   async function handleSend() {
@@ -198,25 +199,27 @@ function DisputeCard({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-4">
-        <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${statusColors[dispute.status] ?? statusColors.initiated}`}>
+    <div className="glass-panel overflow-hidden">
+      <div className="flex items-center gap-4 p-5">
+        <span className={clsx("shrink-0", statusClasses[dispute.status] ?? statusClasses.initiated)}>
           {dispute.status.replace(/_/g, " ")}
         </span>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-gray-900 truncate">
+          <p className="text-sm font-semibold text-white truncate">
             Dispute #{dispute.id.slice(0, 8)}
           </p>
-          <p className="text-xs text-gray-400">{new Date(dispute.created_at).toLocaleString()}</p>
+          <p className="text-xs text-gray mt-1 opacity-70">
+            {new Date(dispute.created_at).toLocaleString()}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {dispute.status === "initiated" && (
             <button
               onClick={handleRefresh}
               disabled={refreshing}
-              className="flex items-center gap-1 text-xs text-indigo-600 hover:underline"
+              className="flex items-center gap-1.5 text-xs text-accent-primary hover:text-white transition-colors"
             >
-              {refreshing ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+              {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
               {refreshing ? "Checking…" : "Check status"}
             </button>
           )}
@@ -224,26 +227,26 @@ function DisputeCard({
             <button
               onClick={handleSend}
               disabled={sending}
-              className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="btn-primary flex items-center gap-2 py-1.5 px-3 text-xs"
             >
-              {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+              {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               Send
             </button>
           )}
-          <button onClick={() => setExpanded(!expanded)} className="text-gray-400 hover:text-gray-600">
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          <button onClick={() => setExpanded(!expanded)} className="p-1.5 text-gray hover:text-white hover:bg-white/10 rounded transition-all">
+            {expanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
       {expanded && dispute.draft_email_body && (
-        <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
+        <div className="border-t border-white/10 bg-black/20 p-5">
           {dispute.draft_email_subject && (
-            <p className="text-xs font-semibold text-gray-700 mb-1">
+            <p className="text-sm font-semibold text-white mb-3">
               Subject: {dispute.draft_email_subject}
             </p>
           )}
-          <pre className="text-xs text-gray-600 whitespace-pre-wrap font-sans leading-relaxed">
+          <pre className="text-sm text-gray whitespace-pre-wrap font-sans leading-relaxed">
             {dispute.draft_email_body}
           </pre>
         </div>

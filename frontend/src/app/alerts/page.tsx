@@ -6,11 +6,11 @@ import { Bell, CheckCheck, Settings } from "lucide-react";
 import clsx from "clsx";
 
 const typeColors: Record<string, string> = {
-  price_hike: "bg-red-100 text-red-700",
-  trial_expiring: "bg-amber-100 text-amber-800",
-  kill_switch: "bg-orange-100 text-orange-700",
-  dispute_ready: "bg-indigo-100 text-indigo-700",
-  general: "bg-gray-100 text-gray-600",
+  price_hike: "badge-red",
+  trial_expiring: "badge-yellow",
+  kill_switch: "badge-blue",
+  dispute_ready: "badge-green",
+  general: "badge",
 };
 
 export default function AlertsPage() {
@@ -35,19 +35,19 @@ export default function AlertsPage() {
   const read = alerts.filter((a) => a.read_at);
 
   return (
-    <div className="px-8 py-8 max-w-3xl">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-3xl animate-fade-in">
+      <div className="flex-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Alerts</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-white">Alerts</h1>
+          <p className="text-sm text-gray mt-0.5">
             {unread.length > 0 ? `${unread.length} unread` : "All caught up"}
           </p>
         </div>
         <button
           onClick={() => setShowPrefs(!showPrefs)}
-          className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="glass-panel flex items-center gap-2 px-4 py-2 text-sm font-medium hover:bg-white/5 transition-colors"
         >
-          <Settings className="h-3.5 w-3.5" />
+          <Settings className="h-4 w-4" />
           Preferences
         </button>
       </div>
@@ -57,12 +57,12 @@ export default function AlertsPage() {
       {loading ? (
         <SkeletonList rows={4} />
       ) : alerts.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-16 text-center">
-          <Bell className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-          <p className="text-sm text-gray-500">No alerts yet.</p>
+        <div className="glass-panel p-10 text-center">
+          <Bell className="h-10 w-10 text-gray mx-auto mb-4 opacity-50" />
+          <p className="text-gray">No alerts yet.</p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="flex-column gap-8">
           {unread.length > 0 && (
             <Section title="Unread" alerts={unread} onRead={handleRead} />
           )}
@@ -85,8 +85,8 @@ function Section({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">{title}</p>
-      <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white overflow-hidden">
+      <p className="text-xs font-semibold uppercase tracking-wider text-gray mb-3">{title}</p>
+      <div className="glass-panel overflow-hidden divide-y divide-white/5">
         {alerts.map((alert) => (
           <AlertRow key={alert.id} alert={alert} onRead={onRead} dimmed={dimmed} />
         ))}
@@ -101,27 +101,24 @@ function AlertRow({
   alert: Alert; onRead: (id: string) => void; dimmed?: boolean;
 }) {
   return (
-    <div className={clsx("flex items-start gap-3 px-5 py-4", dimmed && "opacity-60")}>
-      <span className={clsx(
-        "mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-xs font-medium capitalize whitespace-nowrap",
-        typeColors[alert.alert_type] ?? typeColors.general
-      )}>
+    <div className={clsx("flex items-start gap-4 p-5 hover:bg-white/5 transition-colors", dimmed && "opacity-60")}>
+      <span className={clsx("mt-1 shrink-0", typeColors[alert.alert_type] ?? typeColors.general)}>
         {alert.alert_type.replace(/_/g, " ")}
       </span>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-gray-900">{alert.title}</p>
-        <p className="text-xs text-gray-500 mt-0.5">{alert.body}</p>
-        <p className="text-xs text-gray-400 mt-1">
+        <p className="text-sm font-semibold text-white">{alert.title}</p>
+        <p className="text-sm text-gray mt-1 leading-relaxed">{alert.body}</p>
+        <p className="text-xs text-gray opacity-70 mt-2">
           {new Date(alert.created_at).toLocaleString()}
         </p>
       </div>
       {!alert.read_at && (
         <button
           onClick={() => onRead(alert.id)}
-          className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
+          className="shrink-0 p-2 text-gray hover:text-white hover:bg-white/10 rounded-lg transition-all"
           title="Mark as read"
         >
-          <CheckCheck className="h-4 w-4" />
+          <CheckCheck className="h-5 w-5" />
         </button>
       )}
     </div>
@@ -153,47 +150,43 @@ function PreferencesPanel({ onClose }: { onClose: () => void }) {
     );
 
   return (
-    <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-5 mb-6 space-y-4">
+    <div className="glass-panel p-6 mb-8 space-y-6">
       <div>
-        <p className="text-sm font-medium text-gray-900 mb-2">Notification channels</p>
-        <div className="flex gap-3">
+        <p className="text-sm font-semibold text-white mb-3">Notification channels</p>
+        <div className="flex gap-4">
           {["in_app", "email", "push"].map((ch) => (
-            <label key={ch} className="flex items-center gap-1.5 text-sm text-gray-700">
-              <input type="checkbox" checked={channels.includes(ch)} onChange={() => toggle(ch)} className="rounded" />
+            <label key={ch} className="flex items-center gap-2 text-sm text-gray cursor-pointer">
+              <input type="checkbox" checked={channels.includes(ch)} onChange={() => toggle(ch)} className="rounded bg-white/10 border-white/20 text-accent-primary focus:ring-accent-primary" />
               {ch.replace(/_/g, " ")}
             </label>
           ))}
         </div>
       </div>
-      <div className="flex gap-4">
+      <div className="flex gap-6">
         <div>
-          <label className="block text-xs text-gray-600 mb-1">Quiet hours start (0–23)</label>
+          <label className="block text-xs text-gray mb-2">Quiet hours start (0–23)</label>
           <input
             type="number" min={0} max={23} value={quietStart}
             onChange={(e) => setQuietStart(e.target.value)}
-            className="w-20 rounded-lg border border-gray-200 px-2 py-1.5 text-sm"
+            className="w-24 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none focus:border-accent-primary"
             placeholder="22"
           />
         </div>
         <div>
-          <label className="block text-xs text-gray-600 mb-1">Quiet hours end (0–23)</label>
+          <label className="block text-xs text-gray mb-2">Quiet hours end (0–23)</label>
           <input
             type="number" min={0} max={23} value={quietEnd}
             onChange={(e) => setQuietEnd(e.target.value)}
-            className="w-20 rounded-lg border border-gray-200 px-2 py-1.5 text-sm"
+            className="w-24 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none focus:border-accent-primary"
             placeholder="8"
           />
         </div>
       </div>
-      <div className="flex gap-2">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {saved ? "Saved!" : saving ? "Saving…" : "Save"}
+      <div className="flex gap-3 pt-2">
+        <button onClick={save} disabled={saving} className="btn-primary">
+          {saved ? "Saved!" : saving ? "Saving…" : "Save Preferences"}
         </button>
-        <button onClick={onClose} className="rounded-lg px-4 py-1.5 text-sm text-gray-600 hover:bg-white">
+        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray hover:text-white transition-colors">
           Close
         </button>
       </div>
@@ -203,13 +196,13 @@ function PreferencesPanel({ onClose }: { onClose: () => void }) {
 
 function SkeletonList({ rows }: { rows: number }) {
   return (
-    <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white overflow-hidden animate-pulse">
+    <div className="glass-panel overflow-hidden divide-y divide-white/5 animate-pulse">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 px-5 py-4">
-          <div className="h-5 w-20 rounded-md bg-gray-100" />
-          <div className="flex-1 space-y-1.5">
-            <div className="h-3 w-48 rounded bg-gray-100" />
-            <div className="h-2.5 w-64 rounded bg-gray-100" />
+        <div key={i} className="flex items-start gap-4 p-5">
+          <div className="h-6 w-24 rounded bg-white/10" />
+          <div className="flex-1 space-y-3 mt-1">
+            <div className="h-4 w-1/3 rounded bg-white/10" />
+            <div className="h-3 w-3/4 rounded bg-white/5" />
           </div>
         </div>
       ))}
