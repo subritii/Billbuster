@@ -1,4 +1,4 @@
-# 🔍 BillBuster
+# BillBuster
 
 > An agentic AI system that monitors, decodes, and fights back against the subscription economy — powered by multi-agent orchestration, Plaid, and Gmail.
 
@@ -6,6 +6,7 @@
 
 ## Table of Contents
 
+- [Demo](#demo)
 - [Overview](#overview)
 - [Features](#features)
 - [Architecture](#architecture)
@@ -15,11 +16,15 @@
 - [Environment Variables](#environment-variables)
 - [Running the Project](#running-the-project)
 - [Agent Reference](#agent-reference)
-- [API Endpoints](#api-endpoints)
 - [Project Structure](#project-structure)
-- [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
+
+---
+
+## Demo
+
+<video src="Billbuster demo.mov" controls width="100%"></video>
 
 ---
 
@@ -125,7 +130,7 @@ Before you begin, ensure you have the following installed:
 - Python 3.11+
 - [uv](https://github.com/astral-sh/uv) — `pip install uv`
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- Node.js 18+ (optional, for frontend)
+- Node.js 18+ (for frontend)
 
 You will also need API credentials for:
 
@@ -141,8 +146,8 @@ You will also need API credentials for:
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-username/billbuster.git
-cd billbuster
+git clone https://github.com/subritii/Billbuster.git
+cd Billbuster
 ```
 
 ### 2. Create and activate a virtual environment
@@ -247,6 +252,14 @@ python -m agents.orchestrator.run --user-id test_user_123
 pytest tests/ -v
 ```
 
+### Run the frontend
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Runs on `http://localhost:3000` (or `:3001` if taken).
+
 ### With Docker (full stack)
 
 ```bash
@@ -286,26 +299,6 @@ docker compose --profile app up
 **Inputs:** Event payload + user notification preferences  
 **Outputs:** Push notification, in-app alert, or email  
 **Key logic:** Channel routing, quiet hours enforcement, deduplication of repeat alerts
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/auth/plaid/link` | Generate Plaid Link token |
-| `POST` | `/auth/plaid/exchange` | Exchange public token for access token |
-| `GET` | `/auth/gmail` | Initiate Gmail OAuth flow |
-| `GET` | `/subscriptions` | List all detected subscriptions |
-| `GET` | `/subscriptions/:id` | Get single subscription details |
-| `GET` | `/dashboard/horizon` | 7-day billing timeline |
-| `POST` | `/disputes/initiate` | Trigger Refund Recoup Agent |
-| `GET` | `/disputes/:id` | Get dispute status and draft |
-| `POST` | `/disputes/:id/send` | Send dispute email via Gmail |
-| `GET` | `/alerts` | Get all active notifications |
-| `PATCH` | `/alerts/preferences` | Update notification preferences |
-
-Full API docs available at `http://localhost:8000/docs` (Swagger UI) when running in development mode.
 
 ---
 
@@ -356,28 +349,6 @@ billbuster/
 ├── .env.example
 └── README.md
 ```
-
----
-
-## Roadmap
-
-- [x] Multi-agent architecture design
-- [x] Shared event bus and data models
-- [x] Ingestion Agent — Plaid integration
-- [x] Ingestion Agent — Gmail integration
-- [x] Ghost Plan Detector — LLM merchant decoder
-- [x] Guardian Agent — price hike detection
-- [x] Guardian Agent — Kill Switch Window logic
-- [x] Orchestrator — LangGraph wiring
-- [x] Refund Recoup Agent — ToS scraper
-- [x] Refund Recoup Agent — dispute email drafting
-- [x] Notification Agent — push + email channels
-- [x] FastAPI layer
-- [x] Frontend dashboard (Next.js)
-- [x] One-tap cancel portal
-- [x] Follow-up tracker + chargeback escalation
-- [x] User authentication (JWT)
-- [x] Production deployment (Railway / Render / AWS)
 
 ---
 
