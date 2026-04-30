@@ -24,7 +24,7 @@
 
 ## Demo
 
-<video src="Billbuster demo.mov" controls width="100%"></video>
+[![BillBuster Demo](https://img.youtube.com/vi/97RfQV_9cpY/maxresdefault.jpg)](https://www.youtube.com/watch?v=97RfQV_9cpY)
 
 ---
 
