@@ -5,17 +5,15 @@ WORKDIR /app
 # Install uv
 RUN pip install uv
 
-# Copy dependency files
-COPY pyproject.toml .
+COPY . .
 
 # Install dependencies
-RUN uv pip install --system -e .
+RUN uv pip install --system .
 
 # Install Playwright + Chromium
 RUN playwright install-deps chromium && playwright install chromium
 
-COPY . .
-
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts like Render inject $PORT; fall back to 8000 locally
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

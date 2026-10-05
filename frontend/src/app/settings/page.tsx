@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { getGmailConnectUrl } from "@/lib/api";
+import { BASE_URL, getGmailConnectUrl } from "@/lib/api";
 import { Mail, CreditCard, CheckCircle2, ExternalLink } from "lucide-react";
 
 export default function SettingsPage() {
@@ -96,7 +96,7 @@ function PlaidConnectButton() {
   async function handleConnect() {
     try {
       const token = localStorage.getItem("token");
-      const res = await fetch("http://localhost:8000/auth/plaid/link", {
+      const res = await fetch(`${BASE_URL}/auth/plaid/link`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });

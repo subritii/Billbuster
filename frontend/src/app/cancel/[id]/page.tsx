@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { getSubscriptions, type Subscription } from "@/lib/api";
+import { BASE_URL, getSubscriptions, type Subscription } from "@/lib/api";
 
 export default function CancelPortal() {
   const { id } = useParams() as { id: string };
@@ -31,9 +31,8 @@ export default function CancelPortal() {
     
     setTimeout(async () => {
       try {
-        // We use the full API URL for simplicity in this demo, assuming base is localhost:8000
         const token = localStorage.getItem("token");
-        const res = await fetch(`http://localhost:8000/subscriptions/${id}/cancel`, {
+        const res = await fetch(`${BASE_URL}/subscriptions/${id}/cancel`, {
           method: "POST",
           headers: { "Authorization": `Bearer ${token}` }
         });

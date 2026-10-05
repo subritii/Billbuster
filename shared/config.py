@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,9 +43,28 @@ class Settings(BaseSettings):
     # App
     secret_key: str = "change-me-in-production"
     debug: bool = True
+    allowed_origins: str = "http://localhost:3000,http://localhost:3001"
+    frontend_url: str = "http://localhost:3001"
 
     # LLM model
     claude_model: str = "claude-sonnet-4-6"
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_asyncpg_driver(cls, v: str) -> str:
+        # Hosted Postgres (e.g. Render) hands out postgres:// URLs; the app needs asyncpg.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix):]
+        return v
+
+    @property
+    def parsed_allowed_origins(self) -> list[str]:
+        if not self.allowed_origins:
+            return []
+        if isinstance(self.allowed_origins, str):
+            return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        return [str(origin).strip() for origin in self.allowed_origins if str(origin).strip()]
 
 
 @lru_cache

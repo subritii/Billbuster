@@ -246,4 +246,4 @@ async def gmail_callback(
                 gmail_credentials_json=json.dumps(creds_data),
             )
 
-    return RedirectResponse("http://localhost:3001/settings?gmail=connected", status_code=302)
+    return RedirectResponse(f"{settings.frontend_url}/settings?gmail=connected", status_code=302)
